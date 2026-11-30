@@ -2,10 +2,12 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Plus, Search, Edit3, Trash2, CheckCircle2,
   XCircle, Star, ExternalLink, Globe,
-  Upload, X, Bold, Italic, Code, Heading2, Heading3, Quote, List, Link as LinkIcon
+  Upload, X, Bold, Italic, Code, Code2, Heading2, Heading3, Quote, List, ListOrdered, Link as LinkIcon
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { BASE_URL } from '@/config/seo';
+import { applyMarkdownAction, type MarkdownAction } from '@/components/tools/submitToolForm';
+import { isValidSlug, slugify } from '@/lib/slug';
 import {
   getAllBlogsAdmin, createBlogAdmin, updateBlogAdmin, deleteBlogAdmin,
   uploadBlogCoverImage, type UpsertBlogInput
@@ -60,12 +62,15 @@ export default function AdminBlogs() {
     read_time_minutes: 5,
     is_published: false,
     is_featured: false,
+    published_at: null,
   });
   const [tagsInput, setTagsInput] = useState('');
   const [activeTab, setActiveTab] = useState<'edit' | 'preview'>('edit');
   const [seoPreview, setSeoPreview] = useState<'search' | 'social'>('search');
   const [submitting, setSubmitting] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [coverError, setCoverError] = useState(false);
 
   // Delete confirmation state
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
@@ -128,8 +133,11 @@ export default function AdminBlogs() {
       read_time_minutes: 5,
       is_published: false,
       is_featured: false,
+      published_at: null,
     });
     setTagsInput('Engineering, Architecture');
+    setSlugTouched(false);
+    setCoverError(false);
     setActiveTab('edit');
     setIsEditing(true);
   };
@@ -149,33 +157,35 @@ export default function AdminBlogs() {
       read_time_minutes: post.read_time_minutes,
       is_published: post.is_published,
       is_featured: post.is_featured,
+      published_at: post.published_at,
     });
     setTagsInput((post.tags || []).join(', '));
+    setSlugTouched(true);
+    setCoverError(false);
     setActiveTab('edit');
     setIsEditing(true);
   };
 
-  const handleAutoSlug = (title: string) => {
-    const slug = title
-      .toLowerCase()
-      .replace(/[^\w\s-]/g, '')
-      .replace(/\s+/g, '-')
-      .replace(/--+/g, '-')
-      .trim();
-    setFormData((prev) => ({ ...prev, slug, title }));
+  const handleAutoSlug = () => {
+    setSlugTouched(false);
+    setFormData((prev) => ({ ...prev, slug: slugify(prev.title) }));
   };
 
   const handleAutoCalculateReadTime = () => {
-    const words = formData.content.trim().split(/\s+/).filter(Boolean).length;
+    const words = plainTextFromMarkdown(formData.content).split(/\s+/).filter(Boolean).length;
     const est = Math.max(1, Math.ceil(words / 200));
     setFormData((prev) => ({ ...prev, read_time_minutes: est }));
     toast.success(`Calculated: ~${est} min read (${words} words)`);
   };
 
   const derivedSeoTitle = `${formData.title.trim() || 'Untitled dispatch'} | ZYR0 Journal`;
-  const effectiveSeoTitle = formData.seo_title?.trim() || derivedSeoTitle;
+  const effectiveSeoTitle = (formData.seo_title?.trim() || derivedSeoTitle).replace(/\b[Zz]yro\b/g, 'ZYR0');
   const fullSeoTitle = effectiveSeoTitle.includes('ZYR0') ? effectiveSeoTitle : `${effectiveSeoTitle} | ZYR0`;
-  const metaDescription = formData.excerpt?.trim() || `Read ${formData.title.trim() || 'this dispatch'} on the ZYR0 Journal.`;
+  const metaDescription = (formData.excerpt?.trim() || `Read ${formData.title.trim() || 'this dispatch'} on the ZYR0 Journal.`).replace(/\b[Zz]yro\b/g, 'ZYR0');
+  const contentWordCount = plainTextFromMarkdown(formData.content).split(/\s+/).filter(Boolean).length;
+  const previewDate = formData.published_at
+    ? new Date(formData.published_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+    : formData.is_published ? 'Publishing now' : 'Draft preview';
 
   const handleAutoExcerpt = () => {
     const text = truncateWords(plainTextFromMarkdown(formData.content), EXCERPT_MAX);
@@ -203,6 +213,7 @@ export default function AdminBlogs() {
     setUploadingImage(true);
     try {
       const publicUrl = await uploadBlogCoverImage(file);
+      setCoverError(false);
       setFormData((prev) => ({ ...prev, cover_image: publicUrl }));
       toast.success('Cover image uploaded successfully.');
     } catch (err: any) {
@@ -214,31 +225,33 @@ export default function AdminBlogs() {
     }
   };
 
-  // Markdown Formatting Toolbar Injection
-  const insertFormatting = (prefix: string, suffix = '') => {
+  const insertFormatting = (action: MarkdownAction) => {
     const textarea = contentTextareaRef.current;
     if (!textarea) return;
 
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const current = textarea.value;
-    const selected = current.substring(start, end);
-
-    const replacement = prefix + selected + suffix;
-    const nextVal = current.substring(0, start) + replacement + current.substring(end);
-
-    setFormData((prev) => ({ ...prev, content: nextVal }));
+    const next = applyMarkdownAction(
+      textarea.value,
+      textarea.selectionStart,
+      textarea.selectionEnd,
+      action
+    );
+    setFormData((prev) => ({ ...prev, content: next.value }));
 
     setTimeout(() => {
       textarea.focus();
-      textarea.setSelectionRange(start + prefix.length, end + prefix.length);
+      textarea.setSelectionRange(next.selectionStart, next.selectionEnd);
     }, 0);
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.title.trim() || !formData.slug.trim() || !formData.content.trim()) {
-      toast.error('Title, slug, and content are required.');
+    const slug = slugify(formData.slug || formData.title);
+    if (!formData.title.trim() || !formData.content.trim()) {
+      toast.error('Title and content are required.');
+      return;
+    }
+    if (!isValidSlug(slug)) {
+      toast.error('Slug must be 2–60 lowercase letters, numbers, or hyphens.');
       return;
     }
 
@@ -251,6 +264,7 @@ export default function AdminBlogs() {
 
       const payload = {
         ...formData,
+        slug,
         tags: parsedTags,
       };
 
@@ -266,7 +280,8 @@ export default function AdminBlogs() {
       loadAdminBlogs();
     } catch (err: any) {
       console.error('Failed to save article:', err);
-      toast.error(err.message || 'Error saving article');
+      const duplicate = err?.code === '23505' || /duplicate key/i.test(err?.message || '');
+      toast.error(duplicate ? 'That slug is already in use. Choose another.' : err.message || 'Error saving article');
     } finally {
       setSubmitting(false);
     }
@@ -288,6 +303,7 @@ export default function AdminBlogs() {
     try {
       const updated = await updateBlogAdmin(post.id, {
         is_published: !post.is_published,
+        published_at: !post.is_published ? new Date().toISOString() : null,
       });
       toast.success(updated.is_published ? 'Published live on /blog' : 'Reverted to draft');
       setBlogs((prev) => prev.map((b) => (b.id === post.id ? updated : b)));
@@ -588,11 +604,12 @@ export default function AdminBlogs() {
                     required
                     value={formData.title}
                     onChange={(e) => {
-                      if (!currentId) {
-                        handleAutoSlug(e.target.value);
-                      } else {
-                        setFormData((p) => ({ ...p, title: e.target.value }));
-                      }
+                      const title = e.target.value;
+                      setFormData((p) => ({
+                        ...p,
+                        title,
+                        ...(!currentId && !slugTouched ? { slug: slugify(title) } : {}),
+                      }));
                     }}
                     placeholder="e.g., Scaling Distributed Inference in ZYR0 2.0"
                     className="w-full px-3.5 py-2 bg-muted/30 border border-border rounded-xl text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
@@ -600,9 +617,18 @@ export default function AdminBlogs() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-foreground block mb-1">
-                    Slug (URL Key) *
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold text-foreground">Slug (URL Key) *</label>
+                    {!currentId && slugTouched && (
+                      <button
+                        type="button"
+                        onClick={handleAutoSlug}
+                        className="text-[10px] font-mono text-primary hover:underline cursor-pointer"
+                      >
+                        Auto from title
+                      </button>
+                    )}
+                  </div>
                   <div className="flex items-center">
                     <span className="px-3 py-2 bg-muted/60 border border-r-0 border-border rounded-l-xl text-xs font-mono text-muted-foreground">
                       /blog/
@@ -611,11 +637,20 @@ export default function AdminBlogs() {
                       type="text"
                       required
                       value={formData.slug}
-                      onChange={(e) => setFormData((p) => ({ ...p, slug: e.target.value }))}
+                      onChange={(e) => {
+                        setSlugTouched(true);
+                        setFormData((p) => ({ ...p, slug: e.target.value }));
+                      }}
+                      onBlur={() => setFormData((p) => ({ ...p, slug: slugify(p.slug || p.title) }))}
                       placeholder="scaling-distributed-inference"
                       className="w-full px-3.5 py-2 bg-muted/30 border border-border rounded-r-xl text-sm font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                     />
                   </div>
+                  {formData.slug && !isValidSlug(formData.slug) && (
+                    <p className="mt-1 text-[10px] text-amber-600 dark:text-amber-400">
+                      Use 2–60 lowercase letters, numbers, or hyphens.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -699,14 +734,20 @@ export default function AdminBlogs() {
                     <input
                       type="url"
                       value={formData.cover_image || ''}
-                      onChange={(e) => setFormData((p) => ({ ...p, cover_image: e.target.value }))}
+                      onChange={(e) => {
+                        setCoverError(false);
+                        setFormData((p) => ({ ...p, cover_image: e.target.value }));
+                      }}
                       placeholder="Or paste external image URL: https://..."
                       className="w-full px-3 py-2 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                     />
                     {formData.cover_image && (
                       <button
                         type="button"
-                        onClick={() => setFormData((p) => ({ ...p, cover_image: '' }))}
+                        onClick={() => {
+                          setCoverError(false);
+                          setFormData((p) => ({ ...p, cover_image: '' }));
+                        }}
                         className="p-1 text-muted-foreground hover:text-foreground cursor-pointer"
                         title="Clear image"
                       >
@@ -719,11 +760,18 @@ export default function AdminBlogs() {
                 {/* Cover Image Preview */}
                 {formData.cover_image && (
                   <div className="mt-3 relative w-48 aspect-[16/9] rounded-lg overflow-hidden border border-border/80 bg-muted">
-                    <img
-                      src={formData.cover_image}
-                      alt="Cover Preview"
-                      className="w-full h-full object-cover"
-                    />
+                    {coverError ? (
+                      <div className="absolute inset-0 flex items-center justify-center p-3 text-center text-[10px] text-muted-foreground">
+                        Image could not load
+                      </div>
+                    ) : (
+                      <img
+                        src={formData.cover_image}
+                        alt="Cover Preview"
+                        onError={() => setCoverError(true)}
+                        className="w-full h-full object-cover"
+                      />
+                    )}
                   </div>
                 )}
               </div>
@@ -850,10 +898,11 @@ export default function AdminBlogs() {
                     </div>
                   ) : (
                     <div className="max-w-md overflow-hidden rounded-xl border border-border/70 bg-card">
-                      {formData.cover_image ? (
+                      {formData.cover_image && !coverError ? (
                         <img
                           src={formData.cover_image}
                           alt={formData.title || 'Social preview'}
+                          onError={() => setCoverError(true)}
                           className="w-full aspect-[16/9] object-cover"
                         />
                       ) : (
@@ -887,7 +936,7 @@ export default function AdminBlogs() {
                     <div className="flex flex-wrap items-center gap-1 p-1 bg-muted/60 border border-border/80 rounded-lg text-xs">
                       <button
                         type="button"
-                        onClick={() => insertFormatting('**', '**')}
+                        onClick={() => insertFormatting({ kind: 'inline', before: '**', after: '**', placeholder: 'bold text' })}
                         title="Bold"
                         className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
                       >
@@ -895,7 +944,7 @@ export default function AdminBlogs() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => insertFormatting('*', '*')}
+                        onClick={() => insertFormatting({ kind: 'inline', before: '*', after: '*', placeholder: 'italic text' })}
                         title="Italic"
                         className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
                       >
@@ -903,7 +952,7 @@ export default function AdminBlogs() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => insertFormatting('## ')}
+                        onClick={() => insertFormatting({ kind: 'line', prefix: '## ' })}
                         title="Heading 2"
                         className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
                       >
@@ -911,7 +960,7 @@ export default function AdminBlogs() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => insertFormatting('### ')}
+                        onClick={() => insertFormatting({ kind: 'line', prefix: '### ' })}
                         title="Heading 3"
                         className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
                       >
@@ -919,7 +968,7 @@ export default function AdminBlogs() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => insertFormatting('> ')}
+                        onClick={() => insertFormatting({ kind: 'line', prefix: '> ' })}
                         title="Blockquote"
                         className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
                       >
@@ -927,7 +976,7 @@ export default function AdminBlogs() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => insertFormatting('`', '`')}
+                        onClick={() => insertFormatting({ kind: 'inline', before: '`', after: '`', placeholder: 'code' })}
                         title="Inline Code"
                         className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
                       >
@@ -935,7 +984,15 @@ export default function AdminBlogs() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => insertFormatting('- ')}
+                        onClick={() => insertFormatting({ kind: 'inline', before: '```\n', after: '\n```', placeholder: 'code' })}
+                        title="Code Block"
+                        className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
+                      >
+                        <Code2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => insertFormatting({ kind: 'line', prefix: '- ' })}
                         title="Bullet List"
                         className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
                       >
@@ -943,7 +1000,15 @@ export default function AdminBlogs() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => insertFormatting('[Link Title](', ')')}
+                        onClick={() => insertFormatting({ kind: 'line', prefix: '1. ' })}
+                        title="Numbered List"
+                        className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
+                      >
+                        <ListOrdered className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => insertFormatting({ kind: 'inline', before: '[', after: '](https://)', placeholder: 'link text' })}
                         title="Insert Link"
                         className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
                       >
@@ -954,15 +1019,20 @@ export default function AdminBlogs() {
                 </div>
 
                 {activeTab === 'edit' ? (
-                  <textarea
-                    ref={contentTextareaRef}
-                    rows={14}
-                    required
-                    value={formData.content}
-                    onChange={(e) => setFormData((p) => ({ ...p, content: e.target.value }))}
-                    placeholder="# Heading 1&#10;&#10;Write your markdown content here..."
-                    className="w-full p-4 bg-muted/20 border border-border rounded-xl font-mono text-xs leading-relaxed text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
+                  <>
+                    <textarea
+                      ref={contentTextareaRef}
+                      rows={14}
+                      required
+                      value={formData.content}
+                      onChange={(e) => setFormData((p) => ({ ...p, content: e.target.value }))}
+                      placeholder="# Heading 1&#10;&#10;Write your markdown content here..."
+                      className="w-full p-4 bg-muted/20 border border-border rounded-xl font-mono text-xs leading-relaxed text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                    <p className="mt-1 text-[10px] text-muted-foreground">
+                      {contentWordCount} words
+                    </p>
+                  </>
                 ) : (
                   <div className="p-6 border border-border rounded-xl bg-card min-h-[300px]">
                     <div className="max-w-3xl mx-auto">
@@ -971,7 +1041,7 @@ export default function AdminBlogs() {
                           {formData.category}
                         </span>
                         <span>•</span>
-                        <span>{formData.is_published ? 'Published' : 'Draft preview'}</span>
+                        <span>{previewDate}</span>
                         <span>•</span>
                         <span>{formData.read_time_minutes} min read</span>
                       </div>
@@ -986,11 +1056,26 @@ export default function AdminBlogs() {
                         </p>
                       )}
 
+                      <div className="flex items-center gap-3 pb-6 mb-8 border-b border-border/40">
+                        <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center text-sm font-bold font-mono">
+                          {(formData.author_name || 'Z').charAt(0)}
+                        </div>
+                        <div>
+                          <div className="text-sm font-semibold text-foreground">
+                            {formData.author_name || 'ZYR0 Team'}
+                          </div>
+                          <div className="text-xs text-muted-foreground font-mono">
+                            Editorial Team @ ZYR0
+                          </div>
+                        </div>
+                      </div>
+
                       <div className="mb-10 rounded-2xl overflow-hidden border border-border/80 bg-muted/20">
-                        {formData.cover_image ? (
+                        {formData.cover_image && !coverError ? (
                           <img
                             src={formData.cover_image}
                             alt={formData.title || 'Cover preview'}
+                            onError={() => setCoverError(true)}
                             className="w-full h-auto max-h-[320px] object-cover"
                           />
                         ) : (

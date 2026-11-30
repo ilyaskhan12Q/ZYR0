@@ -1610,7 +1610,7 @@ async function prerenderDynamicPages(indexHtml) {
       const slug = blog.slug;
       const pagePath = `blog/${slug}`;
       const canonicalUrl = `${SITE_URL}/${pagePath}`;
-      const baseTitle = blog.seo_title || `${blog.title} | ZYR0 Journal`;
+      const baseTitle = (blog.seo_title || `${blog.title} | ZYR0 Journal`).replace(/\b[Zz]yro\b/g, 'ZYR0');
       const title = baseTitle.includes('ZYR0') ? baseTitle : `${baseTitle} | ZYR0`;
       const description = blog.excerpt || `Read ${blog.title} on the ZYR0 Journal.`;
       const keywords = `${blog.category}, engineering, architecture, ZYR0 journal, tech blog`;
