@@ -142,14 +142,17 @@ export default function BlogPostDetail() {
       })
     : 'Recently';
 
+  const seoTitle = post.seo_title || `${post.title} | ZYR0 Journal`;
+  const seoDescription = post.excerpt || `Read ${post.title} on the ZYR0 Journal.`;
+
   return (
     <article className="min-h-screen bg-background text-foreground transition-colors duration-200">
       {/* Sticky top reading progress bar */}
       <BlogReadingProgress />
 
       <SEO
-        title={post.title}
-        description={post.excerpt || `Read ${post.title} on ZYR0 Journal.`}
+        title={seoTitle}
+        description={seoDescription}
         path={`/blog/${post.slug}`}
         type="article"
         image={post.cover_image || undefined}
@@ -159,7 +162,7 @@ export default function BlogPostDetail() {
             '@context': 'https://schema.org',
             '@type': 'BlogPosting',
             headline: post.title,
-            description: post.excerpt,
+            description: seoDescription,
             image: post.cover_image,
             author: {
               '@type': 'Person',

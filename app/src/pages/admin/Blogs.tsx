@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Plus, Search, Edit3, Trash2, CheckCircle2,
-  XCircle, Star, ExternalLink,
+  XCircle, Star, ExternalLink, Globe,
   Upload, X, Bold, Italic, Code, Heading2, Heading3, Quote, List, Link as LinkIcon
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { BASE_URL } from '@/config/seo';
 import {
   getAllBlogsAdmin, createBlogAdmin, updateBlogAdmin, deleteBlogAdmin,
   uploadBlogCoverImage, type UpsertBlogInput
@@ -15,6 +16,27 @@ import { BrandCoverFallback } from '@/components/blog/BlogCard';
 import { toast } from 'sonner';
 
 const CATEGORIES = ['Engineering', 'AI & Research', 'Product Updates', 'Guides'];
+const SEO_TITLE_MAX = 60;
+const EXCERPT_MAX = 160;
+const SEARCH_PREVIEW_DOMAIN = BASE_URL.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+
+function plainTextFromMarkdown(markdown: string): string {
+  return markdown
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`]*`/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s{0,3}>\s?/gm, '')
+    .replace(/[*_~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function truncateWords(text: string, max: number): string {
+  if (text.length <= max) return text;
+  return text.slice(0, max).replace(/\s+\S*$/, '').trim();
+}
 
 export default function AdminBlogs() {
   const [blogs, setBlogs] = useState<BlogPost[]>([]);
@@ -28,6 +50,7 @@ export default function AdminBlogs() {
   const [formData, setFormData] = useState<UpsertBlogInput>({
     title: '',
     slug: '',
+    seo_title: '',
     excerpt: '',
     content: '',
     cover_image: '',
@@ -40,6 +63,7 @@ export default function AdminBlogs() {
   });
   const [tagsInput, setTagsInput] = useState('');
   const [activeTab, setActiveTab] = useState<'edit' | 'preview'>('edit');
+  const [seoPreview, setSeoPreview] = useState<'search' | 'social'>('search');
   const [submitting, setSubmitting] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
 
@@ -94,6 +118,7 @@ export default function AdminBlogs() {
     setFormData({
       title: '',
       slug: '',
+      seo_title: '',
       excerpt: '',
       content: '## Introduction\n\nStart writing your dispatch here...\n\n### Architectural Approach\n\nDetail the technical system design...',
       cover_image: '',
@@ -114,6 +139,7 @@ export default function AdminBlogs() {
     setFormData({
       title: post.title,
       slug: post.slug,
+      seo_title: post.seo_title || '',
       excerpt: post.excerpt || '',
       content: post.content,
       cover_image: post.cover_image || '',
@@ -144,6 +170,20 @@ export default function AdminBlogs() {
     const est = Math.max(1, Math.ceil(words / 200));
     setFormData((prev) => ({ ...prev, read_time_minutes: est }));
     toast.success(`Calculated: ~${est} min read (${words} words)`);
+  };
+
+  const derivedSeoTitle = `${formData.title.trim() || 'Untitled dispatch'} | ZYR0 Journal`;
+  const effectiveSeoTitle = formData.seo_title?.trim() || derivedSeoTitle;
+  const fullSeoTitle = effectiveSeoTitle.includes('ZYR0') ? effectiveSeoTitle : `${effectiveSeoTitle} | ZYR0`;
+  const metaDescription = formData.excerpt?.trim() || `Read ${formData.title.trim() || 'this dispatch'} on the ZYR0 Journal.`;
+
+  const handleAutoExcerpt = () => {
+    const text = truncateWords(plainTextFromMarkdown(formData.content), EXCERPT_MAX);
+    if (!text) {
+      toast.error('Write some content first.');
+      return;
+    }
+    setFormData((prev) => ({ ...prev, excerpt: text }));
   };
 
   const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -704,9 +744,18 @@ export default function AdminBlogs() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-foreground block mb-1">
-                    Summary / Excerpt
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold text-foreground">
+                      Summary / Excerpt
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleAutoExcerpt}
+                      className="text-[10px] font-mono text-primary hover:underline cursor-pointer"
+                    >
+                      Auto from content
+                    </button>
+                  </div>
                   <input
                     type="text"
                     value={formData.excerpt || ''}
@@ -714,10 +763,119 @@ export default function AdminBlogs() {
                     placeholder="Brief 1-2 sentence excerpt for index cards and search engines..."
                     className="w-full px-3 py-2 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                   />
+                  <p className={`mt-1 text-[10px] ${(formData.excerpt?.length || 0) > EXCERPT_MAX ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'}`}>
+                    {(formData.excerpt?.length || 0)}/{EXCERPT_MAX} recommended for search
+                  </p>
                 </div>
               </div>
 
-              {/* Row 5: Markdown Editor with Formatting Toolbar */}
+              {/* Row 5: SEO & sharing */}
+              <div className="border border-border rounded-xl p-4 space-y-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h3 className="text-xs font-semibold text-foreground">SEO & sharing</h3>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Leave the title blank to use the article title. Preview updates live.
+                    </p>
+                  </div>
+                  {formData.seo_title?.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setFormData((p) => ({ ...p, seo_title: '' }))}
+                      className="text-[10px] font-mono text-primary hover:underline cursor-pointer"
+                    >
+                      Use auto
+                    </button>
+                  )}
+                </div>
+
+                <div>
+                  <div className="flex items-baseline justify-between gap-3 mb-1">
+                    <label className="text-xs font-semibold text-foreground">SEO title</label>
+                    <span className={`text-[10px] ${fullSeoTitle.length > SEO_TITLE_MAX ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'}`}>
+                      {fullSeoTitle.length}/{SEO_TITLE_MAX} recommended
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    value={formData.seo_title || ''}
+                    onChange={(e) => setFormData((p) => ({ ...p, seo_title: e.target.value }))}
+                    placeholder={derivedSeoTitle}
+                    className="w-full px-3 py-2 bg-muted/30 border border-border rounded-xl text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                  {fullSeoTitle.length > SEO_TITLE_MAX && (
+                    <p className="mt-1 text-[10px] text-amber-600 dark:text-amber-400">
+                      Search engines may shorten this title.
+                    </p>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-border/70 bg-background p-3">
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      Live preview
+                    </p>
+                    <div className="flex items-center gap-1 p-0.5 bg-muted/60 border border-border rounded-lg text-[10px]">
+                      {(['search', 'social'] as const).map((tab) => (
+                        <button
+                          key={tab}
+                          type="button"
+                          onClick={() => setSeoPreview(tab)}
+                          className={`px-2 py-0.5 rounded-md capitalize font-mono transition-colors cursor-pointer ${
+                            seoPreview === tab
+                              ? 'bg-background text-foreground shadow-xs'
+                              : 'text-muted-foreground hover:text-foreground'
+                          }`}
+                        >
+                          {tab}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {seoPreview === 'search' ? (
+                    <div className="space-y-0.5">
+                      <p className="flex items-center gap-1 truncate text-[11px] text-muted-foreground">
+                        <Globe className="h-3 w-3 shrink-0" />
+                        <span className="truncate">
+                          {SEARCH_PREVIEW_DOMAIN} › blog › {formData.slug || 'your-post'}
+                        </span>
+                      </p>
+                      <p className="line-clamp-2 break-words text-[15px] font-medium leading-snug text-[#1a0dab] dark:text-blue-400">
+                        {fullSeoTitle}
+                      </p>
+                      <p className="line-clamp-2 break-words text-[12px] leading-relaxed text-muted-foreground">
+                        {metaDescription}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="max-w-md overflow-hidden rounded-xl border border-border/70 bg-card">
+                      {formData.cover_image ? (
+                        <img
+                          src={formData.cover_image}
+                          alt={formData.title || 'Social preview'}
+                          className="w-full aspect-[16/9] object-cover"
+                        />
+                      ) : (
+                        <BrandCoverFallback aspect="16/9" />
+                      )}
+                      <div className="p-3">
+                        <p className="text-[9px] font-mono uppercase tracking-wider text-muted-foreground">
+                          {SEARCH_PREVIEW_DOMAIN}
+                        </p>
+                        <p className="mt-1 line-clamp-2 text-sm font-semibold leading-snug text-foreground">
+                          {fullSeoTitle}
+                        </p>
+                        <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
+                          {metaDescription}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Row 6: Markdown Editor with Formatting Toolbar */}
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <label className="text-xs font-semibold text-foreground">

@@ -177,6 +177,7 @@ export async function getAllBlogsAdmin(): Promise<BlogPost[]> {
 export interface UpsertBlogInput {
   slug: string;
   title: string;
+  seo_title?: string | null;
   excerpt?: string | null;
   content: string;
   cover_image?: string | null;
@@ -200,6 +201,7 @@ export async function createBlogAdmin(input: UpsertBlogInput): Promise<BlogPost>
     .from('blogs')
     .insert({
       ...input,
+      seo_title: input.seo_title?.trim() || null,
       published_at: publishedAt,
     })
     .select()
@@ -214,6 +216,9 @@ export async function createBlogAdmin(input: UpsertBlogInput): Promise<BlogPost>
  */
 export async function updateBlogAdmin(id: string, input: Partial<UpsertBlogInput>): Promise<BlogPost> {
   const updatePayload: Record<string, any> = { ...input, updated_at: new Date().toISOString() };
+  if (updatePayload.seo_title !== undefined) {
+    updatePayload.seo_title = String(updatePayload.seo_title).trim() || null;
+  }
 
   if (input.is_published === true && !input.published_at) {
     updatePayload.published_at = new Date().toISOString();
