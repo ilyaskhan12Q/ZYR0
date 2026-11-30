@@ -1,11 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import {
-  BookOpen, Plus, Search, Edit3, Trash2, CheckCircle2,
-  XCircle, Star, ExternalLink, Calendar, Clock, Image as ImageIcon,
-  Upload, X, Bold, Italic, Code, Heading2, Heading3, Quote, List, Link as LinkIcon,
-  Sparkles, FileText, Eye, Check
+  Plus, Search, Edit3, Trash2, CheckCircle2,
+  XCircle, Star, ExternalLink,
+  Upload, X, Bold, Italic, Code, Heading2, Heading3, Quote, List, Link as LinkIcon
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,6 +10,8 @@ import {
   uploadBlogCoverImage, type UpsertBlogInput
 } from '@/services/blogs';
 import type { BlogPost } from '@/lib/database.types';
+import { BlogArticleMarkdown } from '@/components/blog/BlogArticleMarkdown';
+import { BrandCoverFallback } from '@/components/blog/BlogCard';
 import { toast } from 'sonner';
 
 const CATEGORIES = ['Engineering', 'AI & Research', 'Product Updates', 'Guides'];
@@ -807,10 +806,60 @@ export default function AdminBlogs() {
                     className="w-full p-4 bg-muted/20 border border-border rounded-xl font-mono text-xs leading-relaxed text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                   />
                 ) : (
-                  <div className="p-6 border border-border rounded-xl bg-card min-h-[300px] prose prose-slate dark:prose-invert max-w-none text-xs">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                      {formData.content}
-                    </ReactMarkdown>
+                  <div className="p-6 border border-border rounded-xl bg-card min-h-[300px]">
+                    <div className="max-w-3xl mx-auto">
+                      <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-muted-foreground mb-4">
+                        <span className="px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-semibold text-[11px]">
+                          {formData.category}
+                        </span>
+                        <span>•</span>
+                        <span>{formData.is_published ? 'Published' : 'Draft preview'}</span>
+                        <span>•</span>
+                        <span>{formData.read_time_minutes} min read</span>
+                      </div>
+
+                      <h1 className="text-3xl sm:text-4xl font-heading font-bold text-foreground leading-[1.18] tracking-tight mb-6">
+                        {formData.title || 'Untitled dispatch'}
+                      </h1>
+
+                      {formData.excerpt && (
+                        <p className="text-lg text-muted-foreground font-sans leading-relaxed mb-8">
+                          {formData.excerpt}
+                        </p>
+                      )}
+
+                      <div className="mb-10 rounded-2xl overflow-hidden border border-border/80 bg-muted/20">
+                        {formData.cover_image ? (
+                          <img
+                            src={formData.cover_image}
+                            alt={formData.title || 'Cover preview'}
+                            className="w-full h-auto max-h-[320px] object-cover"
+                          />
+                        ) : (
+                          <BrandCoverFallback aspect="16/9" className="min-h-[220px]" />
+                        )}
+                      </div>
+
+                      {formData.content ? (
+                        <BlogArticleMarkdown content={formData.content} />
+                      ) : (
+                        <p className="text-sm text-muted-foreground">Nothing to preview yet.</p>
+                      )}
+
+                      {tagsInput.trim() && (
+                        <div className="mt-12 pt-6 border-t border-border/70 flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-mono text-muted-foreground mr-2">Tags:</span>
+                          {tagsInput.split(',').map((tag) => tag.trim()).filter(Boolean).map((tag) => (
+                            <span
+                              key={tag}
+                              className="px-3 py-1 rounded-full text-xs font-mono bg-muted text-muted-foreground border border-border/60"
+                            >
+                              #{tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
