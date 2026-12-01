@@ -40,6 +40,14 @@ function truncateWords(text: string, max: number): string {
   return text.slice(0, max).replace(/\s+\S*$/, '').trim();
 }
 
+// Pasted Markdown often arrives with \n as two characters instead of real line breaks.
+// shortcut: double-escaped \\n is left alone so code examples survive; no fenced-block parsing.
+function unescapeNewlines(text: string): string {
+  return text
+    .replace(/(?<!\\)\\r\\n/g, '\n')
+    .replace(/(?<!\\)\\n/g, '\n');
+}
+
 export default function AdminBlogs() {
   const [blogs, setBlogs] = useState<BlogPost[]>([]);
   const [loading, setLoading] = useState(true);
@@ -240,6 +248,28 @@ export default function AdminBlogs() {
     setTimeout(() => {
       textarea.focus();
       textarea.setSelectionRange(next.selectionStart, next.selectionEnd);
+    }, 0);
+  };
+
+  const handleContentPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = e.clipboardData.getData('text/plain');
+    if (!pasted.includes('\\n') || pasted.includes('\n')) return;
+
+    const converted = unescapeNewlines(pasted);
+    if (converted === pasted) return;
+
+    e.preventDefault();
+    const textarea = e.currentTarget;
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const next = textarea.value.slice(0, start) + converted + textarea.value.slice(end);
+    setFormData((prev) => ({ ...prev, content: next }));
+    toast.success('Converted \\n to line breaks.');
+
+    setTimeout(() => {
+      textarea.focus();
+      const cursor = start + converted.length;
+      textarea.setSelectionRange(cursor, cursor);
     }, 0);
   };
 
@@ -1026,6 +1056,7 @@ export default function AdminBlogs() {
                       required
                       value={formData.content}
                       onChange={(e) => setFormData((p) => ({ ...p, content: e.target.value }))}
+                      onPaste={handleContentPaste}
                       placeholder="# Heading 1&#10;&#10;Write your markdown content here..."
                       className="w-full p-4 bg-muted/20 border border-border rounded-xl font-mono text-xs leading-relaxed text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                     />
