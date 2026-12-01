@@ -191,6 +191,7 @@ export default function AdminBlogs() {
   const fullSeoTitle = effectiveSeoTitle.includes('ZYR0') ? effectiveSeoTitle : `${effectiveSeoTitle} | ZYR0`;
   const metaDescription = (formData.excerpt?.trim() || `Read ${formData.title.trim() || 'this dispatch'} on the ZYR0 Journal.`).replace(/\b[Zz]yro\b/g, 'ZYR0');
   const contentWordCount = plainTextFromMarkdown(formData.content).split(/\s+/).filter(Boolean).length;
+  const hasEscapedNewlines = unescapeNewlines(formData.content) !== formData.content;
   const previewDate = formData.published_at
     ? new Date(formData.published_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
     : formData.is_published ? 'Publishing now' : 'Draft preview';
@@ -271,6 +272,11 @@ export default function AdminBlogs() {
       const cursor = start + converted.length;
       textarea.setSelectionRange(cursor, cursor);
     }, 0);
+  };
+
+  const handleFixLineBreaks = () => {
+    setFormData((prev) => ({ ...prev, content: unescapeNewlines(prev.content) }));
+    toast.success('Converted \\n to line breaks.');
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -1044,6 +1050,16 @@ export default function AdminBlogs() {
                       >
                         <LinkIcon className="w-3.5 h-3.5" />
                       </button>
+                      {hasEscapedNewlines && (
+                        <button
+                          type="button"
+                          onClick={handleFixLineBreaks}
+                          title="Convert literal \n to line breaks"
+                          className="px-1.5 py-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground font-mono text-[10px] cursor-pointer"
+                        >
+                          Fix \n
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
