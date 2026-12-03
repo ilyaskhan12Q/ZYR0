@@ -31,27 +31,7 @@ ZYR0 is architected on standard primitives, auditable execution traces, and unco
 
 ---
 
-## The Products
 
-### ZYR0 Studio — AI Builder · Instant Edge Deploy
-A full-stack development environment powered by autonomous AI agents. Describe what you want to build, and Studio designs, implements, tests, and deploys it to the edge. Built for engineers who want to move from idea to production without scaffolding or boilerplate.
-
-### School OS — Institution SaaS · Live Telemetry
-A complete institution management platform for modern schools, bootcamps, and educational organizations. Manage cohorts, mentors, internship programs, certificates, and live performance telemetry from a single admin console.
-
-### Research Agent — Autonomous AI · 140+ Sources
-An autonomous deep-research engine that synthesizes information across 140+ live sources, generates structured reports, and surfaces cited insights on demand. Built for researchers, analysts, and teams that need comprehensive answers fast.
-
-### ZYR0 Work — Proof of Work · ECDSA Verified
-A career platform that connects students and engineers to real project-based work, tracks contribution, and issues cryptographically signed (ECDSA) digital certificates. Credentials are publicly verifiable and permanently portable.
-
-### Skills Hub — 240+ Modules · Open Ecosystem
-A community-driven marketplace of AI agent skills and developer tools. Browse, install, and contribute capabilities that extend the ZYR0 platform and any compatible AI coding agent.
-
-### Developer Engine — CLI & REST · Cloud Edge
-A REST API and CLI layer exposing the full ZYR0 platform surface to external applications. Build integrations, automate workflows, and deploy to the cloud edge without touching the UI.
-
----
 
 ## Foundational Pillars
 
