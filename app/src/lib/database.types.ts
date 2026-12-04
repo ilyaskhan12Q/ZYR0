@@ -430,6 +430,7 @@ export interface BlogPost {
   id: string;
   slug: string;
   title: string;
+  seo_title: string | null;
   excerpt: string | null;
   content: string;
   cover_image: string | null;
