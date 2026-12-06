@@ -1589,19 +1589,29 @@ async function prerenderDynamicPages(indexHtml) {
     console.log('[SEO Prerender] Fetching published blogs from Supabase...');
     try {
       blogs = await supabaseQuery('blogs', {
-        select: 'slug,title,excerpt,cover_image,author_name,published_at,updated_at,created_at,category',
+        select: 'slug,title,seo_title,excerpt,cover_image,author_name,published_at,updated_at,created_at,category',
         is_published: 'eq.true',
       });
       console.log(`[SEO Prerender] Pre-rendering ${blogs.length} published blog dispatches...`);
     } catch (err) {
-      console.error('[SEO Prerender] Error fetching blogs:', err.message);
+      // 081 adds seo_title. Fall back to the pre-081 columns so a deploy before
+      // the migration still prerenders.
+      try {
+        blogs = await supabaseQuery('blogs', {
+          select: 'slug,title,excerpt,cover_image,author_name,published_at,updated_at,created_at,category',
+          is_published: 'eq.true',
+        });
+      } catch (fallbackErr) {
+        console.error('[SEO Prerender] Error fetching blogs:', fallbackErr.message);
+      }
     }
 
     for (const blog of blogs) {
       const slug = blog.slug;
       const pagePath = `blog/${slug}`;
       const canonicalUrl = `${SITE_URL}/${pagePath}`;
-      const title = `${blog.title} — ZYR0 Journal`;
+      const baseTitle = (blog.seo_title || `${blog.title} | ZYR0 Journal`).replace(/\b[Zz]yro\b/g, 'ZYR0');
+      const title = baseTitle.includes('ZYR0') ? baseTitle : `${baseTitle} | ZYR0`;
       const description = blog.excerpt || `Read ${blog.title} on the ZYR0 Journal.`;
       const keywords = `${blog.category}, engineering, architecture, ZYR0 journal, tech blog`;
 
@@ -1610,7 +1620,7 @@ async function prerenderDynamicPages(indexHtml) {
           '@context': 'https://schema.org',
           '@type': 'BlogPosting',
           headline: blog.title,
-          description: blog.excerpt,
+          description,
           image: blog.cover_image || undefined,
           author: {
             '@type': 'Person',

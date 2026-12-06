@@ -1,7 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import {
   ArrowLeft, Clock, Calendar, Twitter, Linkedin,
   Link2, Check, BookOpen, ChevronRight, ChevronLeft, Tag
@@ -12,7 +10,7 @@ import type { BlogPost } from '@/lib/database.types';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { BlogReadingProgress } from '@/components/blog/BlogReadingProgress';
-import { BlogCodeBlock } from '@/components/blog/BlogCodeBlock';
+import { BlogArticleMarkdown } from '@/components/blog/BlogArticleMarkdown';
 import { BlogTableOfContents, extractTocFromMarkdown } from '@/components/blog/BlogTableOfContents';
 import { BrandCoverFallback } from '@/components/blog/BlogCard';
 
@@ -98,18 +96,6 @@ export default function BlogPostDetail() {
     window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${url}`, '_blank');
   };
 
-  // Helper to generate heading slug IDs matching TOC
-  const generateHeadingId = (children: React.ReactNode): string => {
-    const text = String(children || '')
-      .replace(/[*_`]/g, '')
-      .trim();
-    return text
-      .toLowerCase()
-      .replace(/[^\w\s-]/g, '')
-      .replace(/\s+/g, '-')
-      .replace(/--+/g, '-');
-  };
-
   if (loading) {
     return (
       <div className="min-h-page bg-background text-foreground pt-8 sm:pt-12 lg:pt-14 pb-24">
@@ -156,14 +142,17 @@ export default function BlogPostDetail() {
       })
     : 'Recently';
 
+  const seoTitle = post.seo_title || `${post.title} | ZYR0 Journal`;
+  const seoDescription = post.excerpt || `Read ${post.title} on the ZYR0 Journal.`;
+
   return (
     <article className="min-h-screen bg-background text-foreground transition-colors duration-200">
       {/* Sticky top reading progress bar */}
       <BlogReadingProgress />
 
       <SEO
-        title={post.title}
-        description={post.excerpt || `Read ${post.title} on ZYR0 Journal.`}
+        title={seoTitle}
+        description={seoDescription}
         path={`/blog/${post.slug}`}
         type="article"
         image={post.cover_image || undefined}
@@ -173,7 +162,7 @@ export default function BlogPostDetail() {
             '@context': 'https://schema.org',
             '@type': 'BlogPosting',
             headline: post.title,
-            description: post.excerpt,
+            description: seoDescription,
             image: post.cover_image,
             author: {
               '@type': 'Person',
@@ -315,105 +304,8 @@ export default function BlogPostDetail() {
         <div className="xl:grid xl:grid-cols-[1fr_240px] xl:gap-12 items-start">
           
           {/* Main Reading Column (~72ch measure max-w-3xl) */}
-          <div className="max-w-3xl prose prose-slate dark:prose-invert text-foreground leading-relaxed">
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              components={{
-                h1: ({ children }) => {
-                  const id = generateHeadingId(children);
-                  return (
-                    <h1 id={id} className="scroll-mt-24 text-2xl sm:text-3xl font-heading font-bold text-foreground mt-10 mb-4 pb-2 border-b border-border/50">
-                      {children}
-                    </h1>
-                  );
-                },
-                h2: ({ children }) => {
-                  const id = generateHeadingId(children);
-                  return (
-                    <h2 id={id} className="scroll-mt-24 text-xl sm:text-2xl font-heading font-bold text-foreground mt-9 mb-3">
-                      {children}
-                    </h2>
-                  );
-                },
-                h3: ({ children }) => {
-                  const id = generateHeadingId(children);
-                  return (
-                    <h3 id={id} className="scroll-mt-24 text-lg sm:text-xl font-heading font-semibold text-foreground mt-7 mb-2">
-                      {children}
-                    </h3>
-                  );
-                },
-                p: ({ children }) => (
-                  <p className="text-base sm:text-[17px] leading-[1.75] text-foreground/90 font-sans my-4">
-                    {children}
-                  </p>
-                ),
-                ul: ({ children }) => (
-                  <ul className="list-disc list-outside pl-6 space-y-1.5 my-5 text-foreground/90 font-sans">
-                    {children}
-                  </ul>
-                ),
-                ol: ({ children }) => (
-                  <ol className="list-decimal list-outside pl-6 space-y-1.5 my-5 text-foreground/90 font-sans">
-                    {children}
-                  </ol>
-                ),
-                li: ({ children }) => (
-                  <li className="text-base sm:text-[17px] leading-[1.7] text-foreground/90">
-                    {children}
-                  </li>
-                ),
-                blockquote: ({ children }) => (
-                  <blockquote className="border-l-2 border-primary pl-5 italic text-muted-foreground my-6 font-serif text-lg">
-                    {children}
-                  </blockquote>
-                ),
-                code: ({ children, className }) => {
-                  const isInline = !className;
-                  if (isInline) {
-                    return (
-                      <code className="px-1.5 py-0.5 rounded-md bg-muted font-mono text-xs font-medium text-foreground border border-border/60">
-                        {children}
-                      </code>
-                    );
-                  }
-                  return (
-                    <BlogCodeBlock className={className}>
-                      {children}
-                    </BlogCodeBlock>
-                  );
-                },
-                table: ({ children }) => (
-                  <div className="overflow-x-auto my-6 border border-border/80 rounded-xl">
-                    <table className="w-full text-left border-collapse text-xs sm:text-sm font-sans">
-                      {children}
-                    </table>
-                  </div>
-                ),
-                th: ({ children }) => (
-                  <th className="border-b border-border bg-muted/50 p-3 font-semibold text-foreground">
-                    {children}
-                  </th>
-                ),
-                td: ({ children }) => (
-                  <td className="border-b border-border/40 p-3 text-muted-foreground">
-                    {children}
-                  </td>
-                ),
-                img: ({ src, alt }) => (
-                  <figure className="my-8 rounded-xl overflow-hidden border border-border/80 bg-muted/10">
-                    <img src={src} alt={alt || ''} className="w-full h-auto object-cover" />
-                    {alt && (
-                      <figcaption className="p-2.5 text-center text-xs text-muted-foreground font-mono border-t border-border/40">
-                        {alt}
-                      </figcaption>
-                    )}
-                  </figure>
-                ),
-              }}
-            >
-              {post.content}
-            </ReactMarkdown>
+          <div className="max-w-3xl text-foreground leading-relaxed">
+            <BlogArticleMarkdown content={post.content} />
 
             {/* Tags Section */}
             {post.tags && post.tags.length > 0 && (
